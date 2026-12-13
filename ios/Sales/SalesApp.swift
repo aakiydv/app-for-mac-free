@@ -43,12 +43,16 @@ struct RootView: View {
         TabView(selection: $tab) {
             OverviewView(editing: $editing, tab: $tab)
                 .tabItem { Label("Overview", systemImage: "house") }.tag(0)
+                .toolbarBackground(.visible, for: .tabBar)
             OrdersView(editing: $editing)
                 .tabItem { Label("Orders", systemImage: "rectangle.split.3x1") }.tag(1)
+                .toolbarBackground(.visible, for: .tabBar)
             SalesView(editing: $editing)
                 .tabItem { Label("Sales", systemImage: "chart.bar.xaxis") }.tag(2)
+                .toolbarBackground(.visible, for: .tabBar)
             ProductsView()
                 .tabItem { Label("Products", systemImage: "shippingbox") }.tag(3)
+                .toolbarBackground(.visible, for: .tabBar)
         }
         .sheet(item: $editing) { target in
             switch target {
