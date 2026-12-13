@@ -156,17 +156,22 @@ nav.tabbar .add svg{width:26px;height:26px;stroke:#fff;stroke-width:2.4}
 "use strict";
 /* ---------- Data ---------- */
 const KEY="salesapp.v1";
+let seedDemoLater=false;
 const STATUSES=[["new","New","#6ea8ff"],["packing","Packing","#f5b83d"],["shipped","On the way","#ff8a4c"],["delivered","Delivered","#3ecf8e"]];
 const CHANNEL_COLORS=["#ff5a1f","#f5b83d","#9b8cff","#6ea8ff","#3ecf8e","#ff7aa8"];
-const DEFAULTS={settings:{business:"My shop",currency:"£",monthlyTarget:42000,channels:["Web shop","Stockists","Markets","Marketplace"]},products:[],orders:[],seq:1000};
+const DEFAULTS={settings:{business:"My shop",currency:"₹",monthlyTarget:1200000,channels:["Web shop","Stockists","Markets","Marketplace"]},products:[],orders:[],seq:1000};
 let db=load();
+// One-time switch to rupees for data saved while the app used pounds.
+if(!db.inr){if(db.settings.currency==="£"){db.settings.currency="₹";if(db.settings.monthlyTarget===42000)db.settings.monthlyTarget=1200000;if(db.demo){db.inr=true;seedDemoLater=true}}db.inr=true;try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.orders)return Object.assign(structuredClone(DEFAULTS),d,{settings:Object.assign({},DEFAULTS.settings,d.settings)})}catch(e){}return structuredClone(DEFAULTS)}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){if(!save.warned){save.warned=1;setTimeout(()=>toast("This browser won't save data. Open the app from its own link."),300)}}}
 const uid=()=>Math.random().toString(36).slice(2,10);
 const total=o=>o.items.reduce((s,i)=>s+(+i.qty||0)*(+i.price||0),0)-(+o.discount||0);
 const counted=o=>!o.refunded;
-const money=(v,dp)=>{const c=db.settings.currency;const n=Math.abs(v);dp=dp??(n>=1000?0:2);return(v<0?"-":"")+c+n.toLocaleString("en-GB",{minimumFractionDigits:dp,maximumFractionDigits:dp})};
-const moneyShort=v=>v>=1000?db.settings.currency+(v/1000).toFixed(v>=10000?0:1)+"k":money(v,0);
+const numLocale=()=>db.settings.currency==="₹"?"en-IN":"en-GB";
+const money=(v,dp)=>{const c=db.settings.currency;const n=Math.abs(v);dp=dp??(n>=1000?0:2);return(v<0?"-":"")+c+n.toLocaleString(numLocale(),{minimumFractionDigits:dp,maximumFractionDigits:dp})};
+const trimNum=x=>x.toFixed(1).replace(/\.0$/,"");
+const moneyShort=v=>{const c=db.settings.currency;if(c==="₹"){if(v>=1e7)return c+trimNum(v/1e7)+"Cr";if(v>=1e5)return c+trimNum(v/1e5)+"L"}return v>=1000?c+(v/1000).toFixed(v>=10000?0:1)+"k":money(v,0)};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const dayKey=d=>{d=new Date(d);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
 const startOfDay=d=>{d=new Date(d);d.setHours(0,0,0,0);return d};
@@ -178,7 +183,7 @@ function monthBounds(d=new Date()){const a=new Date(d.getFullYear(),d.getMonth()
 function sumRange(from,to,filter=()=>true){return db.orders.filter(o=>counted(o)&&inRange(o,from,to)&&filter(o)).reduce((s,o)=>s+total(o),0)}
 
 function seedDemo(){
-  const prods=[["Hand-poured candle",18],["Linen tea towel",14],["Stoneware mug",22],["Beeswax wraps (3)",12],["Gift box",45],["Ceramic vase",38],["Wool throw",79],["Notebook set",16]];
+  const prods=[["Hand-poured candle",599],["Linen tea towel",399],["Stoneware mug",649],["Beeswax wraps (3)",349],["Gift box",1499],["Ceramic vase",1199],["Wool throw",2499],["Notebook set",449]];
   db.products=prods.map(([name,price])=>({id:uid(),name,price}));
   const names=["Amara Okafor","Ben Hartley","Chloe Dunn","Dev Patel","Ella Moss","Finn Carter","Grace Lin","Harry Webb","Isla Grant","Jack Rowe","Kira Shah","Leo Bryant","Maya Ross","Noah Price","Olivia Hale","Priya Nair"];
   const now=new Date();let seq=1000;db.orders=[];
@@ -471,7 +476,7 @@ document.addEventListener("click",e=>{
       if(d.id){Object.assign(db.products.find(p=>p.id===d.id),{name,price})}else db.products.push({id:uid(),name,price});save();closeSheet();render();toast(d.id?"Changes saved":"Product added");break}
     case"deleteProduct":db.products=db.products.filter(p=>p.id!==d.id);save();closeSheet();render();toast("Product deleted");break;
     case"settings":settingsForm();break;
-    case"saveSettings":{const s=db.settings;s.business=document.getElementById("s_biz").value.trim()||"My shop";s.currency=document.getElementById("s_cur").value||"£";s.monthlyTarget=+document.getElementById("s_tgt").value||0;
+    case"saveSettings":{const s=db.settings;s.business=document.getElementById("s_biz").value.trim()||"My shop";s.currency=document.getElementById("s_cur").value||"₹";s.monthlyTarget=+document.getElementById("s_tgt").value||0;
       const ch=document.getElementById("s_ch").value.split("\n").map(x=>x.trim()).filter(Boolean);if(ch.length)s.channels=ch;save();closeSheet();render();toast("Settings saved");break}
     case"backup":download(`sales-backup-${dayKey(new Date())}.json`,JSON.stringify(db),"application/json");break;
     case"exportCsv":download(`orders-${dayKey(new Date())}.csv`,csv(),"text/csv");break;
@@ -483,6 +488,7 @@ document.addEventListener("click",e=>{
   }
 });
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches(".ocard"))e.target.click();if(e.key==="Escape")closeSheet()});
+if(seedDemoLater)seedDemo();
 render();
 if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script>
