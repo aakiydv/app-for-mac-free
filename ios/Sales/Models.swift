@@ -68,8 +68,8 @@ struct Product: Codable, Identifiable, Hashable {
 
 struct ShopSettings: Codable, Equatable {
     var business: String = "My shop"
-    var currencyCode: String = "GBP"
-    var monthlyTarget: Double = 42000
+    var currencyCode: String = "INR"
+    var monthlyTarget: Double = 1_200_000
     var channels: [String] = ["Web shop", "Stockists", "Markets", "Marketplace"]
 }
 

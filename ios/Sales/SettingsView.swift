@@ -10,7 +10,7 @@ struct SettingsView: View {
     @State private var confirmErase = false
     @State private var message: String?
 
-    private let currencies = ["GBP", "USD", "EUR", "INR", "AUD", "CAD", "NZD", "AED", "SGD", "JPY", "ZAR"]
+    private let currencies = ["INR", "GBP", "USD", "EUR", "AUD", "CAD", "NZD", "AED", "SGD", "JPY", "ZAR"]
 
     var body: some View {
         NavigationStack {

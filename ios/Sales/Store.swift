@@ -98,14 +98,24 @@ final class Store {
 
     // MARK: Numbers
 
+    /// Rupees use Indian digit grouping (1,00,000); other currencies follow the phone's region.
+    private var numberLocale: Locale {
+        data.settings.currencyCode == "INR" ? Locale(identifier: "en_IN") : .current
+    }
+
     func money(_ v: Double, decimals: Int? = nil) -> String {
         let d = decimals ?? (abs(v) >= 1000 ? 0 : 2)
-        return v.formatted(.currency(code: data.settings.currencyCode).precision(.fractionLength(d)))
+        return v.formatted(.currency(code: data.settings.currencyCode).precision(.fractionLength(d)).locale(numberLocale))
     }
 
     func short(_ v: Double) -> String {
+        let style = FloatingPointFormatStyle<Double>.Currency(code: data.settings.currencyCode).locale(numberLocale)
+        if data.settings.currencyCode == "INR" {
+            if v >= 10_000_000 { return (v / 10_000_000).formatted(style.precision(.fractionLength(0...1))) + "Cr" }
+            if v >= 100_000 { return (v / 100_000).formatted(style.precision(.fractionLength(0...1))) + "L" }
+        }
         if v >= 1000 {
-            return (v / 1000).formatted(.currency(code: data.settings.currencyCode).precision(.fractionLength(v >= 10000 ? 0 : 1))) + "k"
+            return (v / 1000).formatted(style.precision(.fractionLength(v >= 10000 ? 0 : 1))) + "k"
         }
         return money(v, decimals: 0)
     }
@@ -167,8 +177,8 @@ final class Store {
     }
 
     func loadSampleData() {
-        let prods: [(String, Double)] = [("Hand-poured candle", 18), ("Linen tea towel", 14), ("Stoneware mug", 22), ("Beeswax wraps (3)", 12),
-                                          ("Gift box", 45), ("Ceramic vase", 38), ("Wool throw", 79), ("Notebook set", 16)]
+        let prods: [(String, Double)] = [("Hand-poured candle", 599), ("Linen tea towel", 399), ("Stoneware mug", 649), ("Beeswax wraps (3)", 349),
+                                          ("Gift box", 1499), ("Ceramic vase", 1199), ("Wool throw", 2499), ("Notebook set", 449)]
         data.products = prods.map { Product(name: $0.0, price: $0.1) }
         let names = ["Amara Okafor", "Ben Hartley", "Chloe Dunn", "Dev Patel", "Ella Moss", "Finn Carter", "Grace Lin", "Harry Webb",
                      "Isla Grant", "Jack Rowe", "Kira Shah", "Leo Bryant", "Maya Ross", "Noah Price", "Olivia Hale", "Priya Nair"]
@@ -220,7 +230,7 @@ enum WebBackup {
         var discount: Double?; var status: String?; var paid: Bool?; var refunded: Bool?; var date: String?; var note: String?
     }
     private struct WProduct: Decodable { var name: String; var price: Double? }
-    private struct WSettings: Decodable { var business: String?; var monthlyTarget: Double?; var channels: [String]? }
+    private struct WSettings: Decodable { var business: String?; var currency: String?; var monthlyTarget: Double?; var channels: [String]? }
     private struct WData: Decodable { var settings: WSettings?; var products: [WProduct]?; var orders: [WOrder]; var seq: Int? }
 
     static func convert(_ raw: Data) -> AppData? {
@@ -229,6 +239,8 @@ enum WebBackup {
         if let s = w.settings {
             d.settings.business = s.business ?? d.settings.business
             d.settings.monthlyTarget = s.monthlyTarget ?? d.settings.monthlyTarget
+            let codes = ["₹": "INR", "£": "GBP", "$": "USD", "€": "EUR"]
+            if let sym = s.currency, let code = codes[sym] { d.settings.currencyCode = code }
             if let c = s.channels, !c.isEmpty { d.settings.channels = c }
         }
         d.products = (w.products ?? []).map { Product(name: $0.name, price: $0.price ?? 0) }
