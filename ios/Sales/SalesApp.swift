@@ -2,7 +2,12 @@ import SwiftUI
 
 @main
 struct SalesApp: App {
-    @State private var store = Store()
+    @State private var store: Store = {
+        let s = Store()
+        // Used by the cloud build to take screenshots with sample data.
+        if ProcessInfo.processInfo.arguments.contains("-sampleData") { s.loadSampleData() }
+        return s
+    }()
 
     var body: some Scene {
         WindowGroup {
@@ -27,7 +32,11 @@ enum EditTarget: Identifiable {
 
 struct RootView: View {
     @Environment(Store.self) private var store
-    @State private var tab = 0
+    @State private var tab: Int = {
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-tab"), i + 1 < args.count, let t = Int(args[i + 1]) { return t }
+        return 0
+    }()
     @State private var editing: EditTarget?
 
     var body: some View {
