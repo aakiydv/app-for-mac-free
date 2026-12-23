@@ -1,0 +1,81 @@
+name: Build iOS app
+
+on:
+  push:
+    paths: ["ios/**", ".github/workflows/ios-build.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - name: Build (unsigned)
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Sales.xcodeproj -scheme Sales -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee build.log | grep -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)" || true
+          test -d build/Build/Products/Release-iphoneos/Sales.app
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Sales.app Payload/
+          zip -qry Sales-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sales-unsigned-ipa
+          path: ios/Sales-unsigned.ipa
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: build-log
+          path: ios/build.log
+
+  screenshots:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - working-directory: ios
+        run: xcodegen generate
+      - name: Build for simulator
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild -project Sales.xcodeproj -scheme Sales -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild build | grep -E "error:|BUILD " || true
+          test -d simbuild/Build/Products/Debug-iphonesimulator/Sales.app
+      - name: Take screenshots
+        working-directory: ios
+        run: |
+          DEV=$(xcrun simctl list devices available -j | python3 -c "import sys,json;d=json.load(sys.stdin)['devices'];print(next(x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 16')))")
+          xcrun simctl boot "$DEV"
+          xcrun simctl bootstatus "$DEV" -b
+          xcrun simctl install "$DEV" simbuild/Build/Products/Debug-iphonesimulator/Sales.app
+          mkdir -p shots
+          for t in 0 1 2 3; do
+            xcrun simctl terminate "$DEV" com.aakiydv.sales || true
+            xcrun simctl launch "$DEV" com.aakiydv.sales -sampleData -tab $t
+            sleep 6
+            xcrun simctl io "$DEV" screenshot shots/tab$t.png
+          done
+      - name: Print small screenshots to the log
+        working-directory: ios/shots
+        run: |
+          for f in tab*.png; do
+            sips -s format jpeg -s formatOptions 60 --resampleWidth 430 "$f" --out "${f%.png}.jpg" >/dev/null
+            echo "SHOT-BEGIN ${f%.png}"; base64 -i "${f%.png}.jpg" | fold -w 4000; echo "SHOT-END"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ios/shots

@@ -1,0 +1,4 @@
+ios/build/
+ios/Sales.xcodeproj/
+ios/Payload/
+ios/*.ipa
